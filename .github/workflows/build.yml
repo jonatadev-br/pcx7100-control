@@ -39,17 +39,38 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Restaurar keystore de release
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" || { echo "::error::KEYSTORE_BASE64 nao configurado"; exit 1; }
+          ( umask 077; echo "$KEYSTORE_B64" | base64 -d > app/release.p12 )
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
+
+      - name: Build Release APK assinado
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+
+      - name: Verificar assinatura
+        run: |
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)"
+          "$BT/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+
+      - name: Checksum
+        run: sha256sum app/build/outputs/apk/release/app-release.apk > app-release.apk.sha256
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PCX7100-Control-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: PCX7100-Control-release
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app-release.apk.sha256
 
       - name: Create Release
         uses: softprops/action-gh-release@v2
@@ -69,6 +90,8 @@ jobs:
             - Indicador de bateria
             - Controle de luzes LED
             - Tema Dark Neon (ciano #00FFC8)
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+            app-release.apk.sha256
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

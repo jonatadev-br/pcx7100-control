@@ -14,6 +14,28 @@ android {
         versionName "2.0"
     }
 
+    // Keystore do CI (secret) + senha do ambiente: build de release sem isso nao
+    // assina, em vez de distribuir APK de debug.
+    def storePass = System.getenv('KEYSTORE_PASSWORD')
+    signingConfigs {
+        if (file('release.p12').exists() && storePass) {
+            release {
+                storeFile file('release.p12')
+                storeType 'PKCS12'
+                storePassword storePass
+                keyAlias System.getenv('KEY_ALIAS') ?: 'pcx7100'
+                keyPassword System.getenv('KEY_PASSWORD') ?: storePass
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.findByName('release')
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
